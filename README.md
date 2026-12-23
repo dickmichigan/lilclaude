@@ -83,4 +83,6 @@ tests\Tests.exe --bench demo3 0 quick
 
 ---
 
+Free to use, change and share under the [MIT license](LICENSE).
+
 An unofficial tool, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.
