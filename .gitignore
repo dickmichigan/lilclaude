@@ -1,0 +1,8 @@
+# Built here, never committed
+*.exe
+# Your own settings and logs
+settings.json
+error.log
+__pycache__/
+# Test data
+/demo*/
