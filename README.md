@@ -1,76 +1,70 @@
 # lilclaude
 
-A small see-through window that shows the Claude Code chat you have open in the Claude desktop app,
-so you can keep an eye on it while you do something else.
+A small see-through window for your Claude Code chat, so you can keep an eye on Claude while you do something else.
 
-![lilclaude with a screenshot popped out above it](docs/preview.png)
+![A video fills the screen. lilclaude sits in the bottom right corner showing a chat, and a screenshot from that chat is open beside it with one bar circled in red.](docs/hero.png)
+
+| Mouse away: see-through | Mouse on it: solid | Settings: the gear icon |
+|---|---|---|
+| ![The chat window with the video showing through it. The text is still readable.](docs/mouse-away.png) | ![The same window, now solid, with its four buttons showing at the top right.](docs/mouse-on.png) | ![The settings panel, with sliders for transparency and text size, a choice of pop-out side, and two switches.](docs/settings.png) |
 
 ## Set it up
 
-You need 64-bit Windows 10 or 11 and the [Claude desktop app](https://claude.ai/download).
+You need Windows 10 or 11 (64-bit) and the [Claude desktop app](https://claude.ai/download).
 
-**Let Claude do it.** Paste this into a Code chat (it needs git on your PC):
+1. Download **Source code (zip)** from the [latest release](https://github.com/dickmichigan/lilclaude/releases/latest).
+2. Right-click the ZIP and choose **Extract All**.
+3. Open the extracted folder and double-click **`setup.cmd`**.
+
+That's it. lilclaude opens and shows the chat you have open in Claude. There is nothing to connect or sign in to, and it's in your Start menu from then on.
+
+**Or let Claude do it.** If you have git, paste this into a Code chat:
 
 > Clone https://github.com/dickmichigan/lilclaude and run setup.cmd from it.
 
-**Or do it yourself.** Click **Code > Download ZIP** above, extract it, and double-click `setup.cmd`.
+**Update:** download the new version and run `setup.cmd` again. Your settings are kept.
+**Remove:** go to Settings > Apps > lilclaude.
 
-That's all. lilclaude opens, finds your chats by itself, and follows whichever one you have open in Claude.
-There is no account to connect and no key to paste. After that it's in your Start menu.
+<details>
+<summary><b>Will Windows show a warning?</b></summary>
 
-**Update:** get the new version and run `setup.cmd` again. Your settings are kept.
-**Remove:** Settings > Apps > lilclaude, or run `uninstall.cmd`.
+It might ask you to confirm before running a file from a downloaded ZIP. The app isn't signed with a paid certificate, so Windows can't name a publisher. If Smart App Control is on in Windows 11, it may block the app altogether.
 
-### About Windows warnings
+Setup never asks for administrator rights and downloads nothing. It builds the app from this source with the compiler that is already part of Windows. `setup.cmd` and `build.cmd` are short, so you can read them first.
 
-`setup.cmd` builds the app from this source with the C# compiler that is already part of Windows.
-There is no ready-made program to download, and it never asks for administrator rights.
-
-- Windows may ask you to confirm before it runs a file from a downloaded ZIP. The app isn't signed with a paid
-  certificate, so Windows can't name a publisher. Look through `setup.cmd` and `build.cmd` first if you like; they are short.
-- If Smart App Control is on in Windows 11, it may block unsigned apps like this one altogether.
-
-Made and tested on Windows 10. Windows 11 should work the same way but hasn't been tested yet.
+Tested on Windows 10. Windows 11 should work the same way but hasn't been tested yet.
+</details>
 
 ## Using it
 
-| To do this | Do this |
+| To | Do this |
 |---|---|
-| Move it | Drag the top bar or any empty spot. It snaps to screen edges and corners, and squares off wherever it touches. |
-| Resize it | Drag any edge or corner. Very small sizes hide the message box. |
-| Change transparency | Gear icon, top right. Separate settings for window and text. At 0% it is invisible until the mouse is on it. |
-| Keep it on top | Lock icon, top right. Orange means locked on top. |
-| Let Claude cover it | Gear icon, then "Hide behind Claude". It stays on top of other apps but never covers Claude. |
-| Keep it off the taskbar | Gear icon, then "Hide from taskbar". It then lives in the icons by the clock. |
-| Get it back, or quit | Icon by the clock: left-click to show it, right-click for a menu. |
-| Pick another chat | Click the chat name. "Follow the chat open in Claude" switches by itself. |
-| Send a message | Type and press Enter. Shift+Enter adds a line. |
-| Choose where media opens | Gear icon, then "Pop-out side". If there is no room there it uses the opposite side, then whichever other side has more room. |
-| Open a screenshot or video | Click it. Click it again, or press Esc, to close. |
+| Move or resize it | Drag the top bar, or any edge. It snaps to the sides of your screen. |
+| Reply to Claude | Type and press `Enter`. `Shift+Enter` adds a line. |
+| Switch chats | Click the chat name. |
+| Open a screenshot or video | Click it. `Esc` closes it. |
+| Zoom or draw on it | Scroll to zoom, press `D` to draw, `Ctrl+Z` to undo. |
+| Copy or save it | Press `Ctrl+C` or `Ctrl+S`. |
+| Keep it above other windows | Click the lock. Orange means on. |
+| Let Claude cover it | Gear icon, **Hide behind Claude**. |
+| Keep it off the taskbar | Gear icon, **Hide from taskbar**. It stays by the clock. |
+| Make it easier to read | Gear icon. Raise **Text size**, or set all three transparency sliders to 100% to stop the fading. |
 
-The window turns solid while the mouse is on it and fades when the mouse leaves. Typing changes nothing either way.
-An open pop-out fades with it.
+## If something isn't right
 
-In the pop-out: scroll to zoom, drag to move around, double-click a picture to zoom in or fit.
-`D` draws, `Ctrl+Z` undoes, `Ctrl+C` copies, `Ctrl+S` saves. While drawing, drag with the right button to move around.
+- **You can't find the window.** Click its icon by the clock (it may be behind the small arrow there). At 0% it's invisible until your mouse is on it.
+- **Your chat isn't there.** It shows Code chats stored on this PC, not regular claude.ai chats.
+- **Claude is waiting for you.** Approvals and questions are answered in Claude itself. lilclaude tells you when one may be waiting.
+- **Something else.** [Open an issue](https://github.com/dickmichigan/lilclaude/issues). If there is an `error.log` in `%LOCALAPPDATA%\Programs\lilclaude`, it helps, but read it first because it can include folder names from your PC.
 
-## Good to know
+## Your privacy
 
-- It shows Code sessions stored on this PC, not regular claude.ai chats.
-- Replies appear a paragraph or step at a time, not word by word.
-- Sending briefly brings Claude to the front, pastes your message, presses Enter, and returns you to
-  where you were. It only presses Enter after confirming your text is in Claude's message box.
-- Approvals and questions are answered in Claude itself. lilclaude tells you when one may be waiting.
-- Chats are only read, never changed, and lilclaude itself sends nothing over the network.
-- Settings are in `%LOCALAPPDATA%\Programs\lilclaude`. If something goes wrong, `error.log` is written there too.
-  Read it before sharing it, since it can contain folder names from your PC.
+lilclaude only reads your chats and never changes them. It sends nothing over the network itself. When you reply, it pastes your message into the Claude app and presses Enter there, so Claude comes to the front for a moment.
 
-## Changing it
+<details>
+<summary><b>For developers</b></summary>
 
-The code is in `src`, in C#. `build.cmd` builds `lilclaude.exe` in this folder without installing it.
-
-`build.cmd tests` builds the tests. They run on a pretend chat, which needs Python with Pillow
-and any short video saved as `demo\media\clip.mp4`:
+The code is C#, in `src`. `build.cmd` builds `lilclaude.exe` in this folder without installing it, and `build.cmd tests` builds the tests. They run on a pretend chat, which needs Python with Pillow and any short video saved as `demo\media\clip.mp4`:
 
 ```
 python tests\make_demo.py demo
@@ -80,9 +74,8 @@ tests\Tests.exe --bench demo3 0 quick
 ```
 
 `tests\Tests.exe --mouse demo` moves your real mouse for a few seconds. `src\make_icon.py` redraws the icon.
+</details>
 
 ---
 
-Free to use, change and share under the [MIT license](LICENSE).
-
-An unofficial tool, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.
+Free to use, change and share under the [MIT license](LICENSE). An unofficial tool, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.
