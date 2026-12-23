@@ -6,7 +6,7 @@ A small see-through window for your Claude Code chat, so you can keep an eye on 
 
 | Mouse away: see-through | Mouse on it: solid | Settings: the gear icon |
 |---|---|---|
-| ![The chat window with the video showing through it. The text is still readable.](docs/mouse-away.png) | ![The same window, now solid, with its four buttons showing at the top right.](docs/mouse-on.png) | ![The settings panel, with sliders for transparency and text size, a choice of pop-out side, and two switches.](docs/settings.png) |
+| <img src="docs/mouse-away.png" width="250" alt="The chat window with the video showing through it. The text is still readable."> | <img src="docs/mouse-on.png" width="250" alt="The same window, now solid, with its four buttons showing at the top right."> | <img src="docs/settings.png" width="250" alt="The settings panel, with sliders for transparency and text size, a choice of pop-out side, and two switches."> |
 
 ## Set it up
 
@@ -22,8 +22,8 @@ That's it. lilclaude opens and shows the chat you have open in Claude. There is 
 
 > Clone https://github.com/dickmichigan/lilclaude and run setup.cmd from it.
 
-**Update:** download the new version and run `setup.cmd` again. Your settings are kept.
-**Remove:** go to Settings > Apps > lilclaude.
+- **Update:** download the new version and run `setup.cmd` again. Your settings are kept.
+- **Remove:** go to Settings > Apps > lilclaude.
 
 <details>
 <summary><b>Will Windows show a warning?</b></summary>
