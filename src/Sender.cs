@@ -2,6 +2,7 @@
 // and press Enter. Claude doesn't expose that box to other programs, so every step is checked,
 // and Enter is pressed only once the text has been read back from the box. Anything unexpected
 // stops the send, because a stray Enter could approve a prompt or run something in a terminal.
+// While the text box has focus, Claude keeps Enter for the message, even with an approval showing.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,14 +12,15 @@ using System.Windows;
 
 namespace LilClaude
 {
-    public enum SendResult { Sent, NoApp, OtherChat, Waiting, Draft, NoBox, Mismatch, LostFocus }
+    public enum SendResult { Sent, NoApp, OtherChat, Asking, Draft, NoBox, Mismatch, LostFocus }
 
     public class Sender
     {
         [StructLayout(LayoutKind.Sequential)] struct KEYBD { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
         [StructLayout(LayoutKind.Explicit)] struct INPUT { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public KEYBD Key; [FieldOffset(32)] public long Pad; }
         [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] i, int size);
-        const ushort Ctrl = 0x11, Enter = 0x0D, End = 0x23;
+        [DllImport("user32.dll")] static extern uint MapVirtualKey(uint key, uint how);
+        const ushort Shift = 0x10, Ctrl = 0x11, Enter = 0x0D, End = 0x23;
         const string Probe = "claude-overlay";
         class Lost : Exception { }
 
@@ -26,16 +28,15 @@ namespace LilClaude
         public Action<string> Trace = delegate { };
         IntPtr app;
 
-        public async Task<SendResult> Send(string text, string chat, Func<bool> waiting, IntPtr overlay)
+        public async Task<SendResult> Send(string text, string chat, Func<bool> asking, IntPtr overlay)
         {
             app = Native.FindApp(App, chat);
             if (app == IntPtr.Zero) return SendResult.NoApp;
             if (!Showing(chat)) return SendResult.OtherChat;
-            for (int i = 0; i < 20 && waiting(); i++) await Task.Delay(200);
-            if (waiting()) return SendResult.Waiting;
+            if (asking()) return SendResult.Asking;
             for (int i = 0; i < 40 && Held(); i++) await Task.Delay(25);
 
-            bool minimized = Native.IsIconic(app);
+            bool minimized = Native.IsIconic(app), entered = false;
             IntPtr above = Native.GetWindow(app, 3); // the window it was sitting behind
             Trace("saving clipboard");
             DataObject keep = Board.Save();
@@ -46,6 +47,8 @@ namespace LilClaude
                 if (!await Front(app)) return SendResult.LostFocus;
 
                 Trace("app in front, testing the box");
+                // Claude's own shortcut for its message box, in case something else was clicked last.
+                Press(Ctrl, Shift, 'H'); await Task.Delay(100);
                 // A harmless word first. If focus is somewhere else, nothing of yours goes there.
                 if (!Board.SetText(Probe)) return SendResult.LostFocus;
                 Press(Ctrl, 'V'); await Task.Delay(120);
@@ -60,13 +63,20 @@ namespace LilClaude
                 // Still selected, so this replaces the test word.
                 if (!Board.SetText(text)) { Press(0x2E); return SendResult.LostFocus; }
                 Press(Ctrl, 'V'); await Task.Delay(150 + Math.Min(600, text.Length / 20));
-                if (Squash(await ReadBack()) != Squash(text)) return SendResult.Mismatch;
+                if (!Same(await ReadBack(), text)) return SendResult.Mismatch;
                 Press(Ctrl, End);
-                if (waiting() || !Showing(chat)) return SendResult.Mismatch;
-                Press(Enter); await Task.Delay(120);
-                return SendResult.Sent;
+                if (asking() || !Showing(chat)) return SendResult.Mismatch;
+                Press(Enter); entered = true;
+                // The box empties once the message is out. Text that stays there wasn't sent.
+                for (int i = 0; i < 3; i++)
+                {
+                    await Task.Delay(150 + 200 * i);
+                    if (!Same(await ReadBack(6), text)) return SendResult.Sent;
+                }
+                Press(Ctrl, End);
+                return SendResult.Mismatch;
             }
-            catch (Lost) { return SendResult.LostFocus; }
+            catch (Lost) { return entered ? SendResult.Sent : SendResult.LostFocus; }
             finally
             {
                 Trace("restoring clipboard");
@@ -86,12 +96,12 @@ namespace LilClaude
 
         // Selects all, copies, and returns the text, or null unless it came from a rich text box.
         // Terminals and code fields copy plain text only, so they are rejected here.
-        async Task<string> ReadBack()
+        async Task<string> ReadBack(int tries = 20)
         {
             uint before = Native.GetClipboardSequenceNumber();
             Press(Ctrl, 'A'); await Task.Delay(30);
             Press(Ctrl, 'C');
-            for (int i = 0; i < 20 && Native.GetClipboardSequenceNumber() == before; i++) await Task.Delay(25);
+            for (int i = 0; i < tries && Native.GetClipboardSequenceNumber() == before; i++) await Task.Delay(25);
             if (Native.GetClipboardSequenceNumber() == before) return null;
             await Task.Delay(30);
             string html = null; Board.Try(delegate { html = Clipboard.ContainsText(TextDataFormat.Html) ? Clipboard.GetText(TextDataFormat.Html) : null; });
@@ -100,6 +110,14 @@ namespace LilClaude
             return t == null ? null : t.Trim();
         }
 
+        // Claude may turn typed marks into formatting, such as a list, so the words decide.
+        public static bool Same(string a, string b)
+        {
+            if (a == null || b == null) return false;
+            string x = Words(a), y = Words(b);
+            return x.Length > 0 || y.Length > 0 ? x == y : Squash(a) == Squash(b);
+        }
+        static string Words(string s) { return new string(s.Where(char.IsLetterOrDigit).ToArray()); }
         static string Squash(string s) { return s == null ? null : new string(s.Where(c => !char.IsWhiteSpace(c) && c != '\u200B' && c != '\uFEFF').ToArray()); }
 
         static bool Held() { return new[] { 0x0D, 0x10, 0x11, 0x12, 0x5B, 0x5C, 0x01 }.Any(k => (Native.GetAsyncKeyState(k) & 0x8000) != 0); }
@@ -115,7 +133,8 @@ namespace LilClaude
         static INPUT Key(int k, uint up)
         {
             bool ext = k == End || k == 0x2E;
-            return new INPUT { Type = 1, Key = new KEYBD { Vk = (ushort)k, Flags = up | (ext ? 1u : 0u) } };
+            // Shortcuts in Claude can go by the physical key, so that is filled in too.
+            return new INPUT { Type = 1, Key = new KEYBD { Vk = (ushort)k, Scan = (ushort)MapVirtualKey((uint)k, 0), Flags = up | (ext ? 1u : 0u) } };
         }
 
         static async Task<bool> Front(IntPtr h)

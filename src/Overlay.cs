@@ -21,9 +21,9 @@ namespace LilClaude
     public class Settings
     {
         public double X { get; set; } public double Y { get; set; } public double W { get; set; } public double H { get; set; }
-        public double RestWindow { get; set; } public double RestText { get; set; } public double MouseWindow { get; set; } public double TextSize { get; set; }
+        public double RestWindow { get; set; } public double MouseWindow { get; set; } public double TextSize { get; set; }
         public bool OnTop { get; set; } public bool BehindClaude { get; set; } public PopSide PopFrom { get; set; } public bool TrayOnly { get; set; }
-        public Settings() { OnTop = true; RestWindow = .55; RestText = .9; MouseWindow = .97; TextSize = 13; }
+        public Settings() { OnTop = true; RestWindow = .7; MouseWindow = .97; TextSize = 13; }
 
         public static Settings Load(string path)
         {
@@ -31,7 +31,7 @@ namespace LilClaude
             try { if (File.Exists(path)) s = Json.New().Deserialize<Settings>(File.ReadAllText(path)); }
             catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { } catch (InvalidOperationException) { }
             s = s ?? new Settings();
-            s.RestWindow = Clamp(s.RestWindow, 0, 1); s.RestText = Clamp(s.RestText, 0, 1); s.MouseWindow = Clamp(s.MouseWindow, .3, 1); s.TextSize = Clamp(s.TextSize, 10, 20);
+            s.RestWindow = Clamp(s.RestWindow, 0, 1); s.MouseWindow = Clamp(s.MouseWindow, .3, 1); s.TextSize = Clamp(s.TextSize, 10, 20);
             if (!Enum.IsDefined(typeof(PopSide), s.PopFrom)) s.PopFrom = PopSide.Above;
             return s;
         }
@@ -334,11 +334,11 @@ namespace LilClaude
             shownActive = on;
             TimeSpan time = TimeSpan.FromMilliseconds(force ? 0 : on ? 140 : 320);
             Fade(Back, on ? Prefs.MouseWindow : Prefs.RestWindow, time);
-            double text = on ? 1 : Prefs.RestText;
+            double text = on ? 1 : Prefs.RestWindow;
             Fade(Front, text, time);
             Fade(buttons, on ? 1 : 0, time);
             // A dark halo keeps light text readable when something bright shows through.
-            Front.Effect = !on && Prefs.RestWindow < .85 && Prefs.RestText > 0 ? halo : null;
+            Front.Effect = !on && Prefs.RestWindow < .85 && Prefs.RestWindow > 0 ? halo : null;
             if (Pop != null) Pop.Look(on, on ? Prefs.MouseWindow : Prefs.RestWindow, text, time, Front.Effect);
         }
         static readonly System.Windows.Media.Effects.Effect halo = MakeHalo();
@@ -354,8 +354,7 @@ namespace LilClaude
         Popup LookPanel(Button at)
         {
             StackPanel p = new StackPanel { Width = 210 };
-            Setting(p, "Window, mouse away", 0, 1, Prefs.RestWindow, true, true, v => Prefs.RestWindow = Math.Round(v, 2));
-            Setting(p, "Text, mouse away", 0, 1, Prefs.RestText, true, true, v => Prefs.RestText = Math.Round(v, 2));
+            Setting(p, "Window and text, mouse away", 0, 1, Prefs.RestWindow, true, true, v => Prefs.RestWindow = Math.Round(v, 2));
             Setting(p, "Window, mouse on it", .3, 1, Prefs.MouseWindow, false, true, v => Prefs.MouseWindow = v);
             Setting(p, "Text size", 10, 20, Prefs.TextSize, false, false, v => { double r = Math.Round(v); if (r != Prefs.TextSize) { Prefs.TextSize = r; Rebuild(); } });
             Border b = new Border { Child = p, Background = (Brush)Res("Panel"), BorderBrush = (Brush)Res("Line"), BorderThickness = new Thickness(1), CornerRadius = (CornerRadius)Res("Round"), Padding = new Thickness(Pad) };
@@ -637,12 +636,6 @@ namespace LilClaude
 
         void Notice(string s, double seconds) { notice = s; noticeUntil = DateTime.UtcNow.AddSeconds(seconds); ShowStatus(); }
 
-        bool MaybeWaiting()
-        {
-            Item p = ready != null && ready.TurnOpen ? ready.PendingTool() : null;
-            return p != null && !p.Started;
-        }
-
         void ShowStatus()
         {
             if (statusRow == null || composerBox == null) return;
@@ -651,9 +644,10 @@ namespace LilClaude
             Item p = open ? ready.PendingTool() : null;
             double quiet = ready != null ? (DateTime.UtcNow - ready.LastWrite).TotalSeconds : 0;
             if (open && p == null && quiet > 900) open = false; // the session ended without saying so
-            if (notice != null && DateTime.UtcNow < noticeUntil) { s = notice; action = attention = true; }
-            else if (p != null && p.ToolName == "AskUserQuestion") { s = "Claude is asking you a question"; action = attention = true; }
-            else if (p != null && !p.Started && quiet > 6) { s = "Claude may be waiting for your approval"; action = attention = true; }
+            if (sending) s = "Sending…";
+            else if (notice != null && DateTime.UtcNow < noticeUntil) { s = notice; action = attention = true; }
+            else if (ready != null && ready.Asking) { s = "Claude is asking you a question"; action = attention = true; }
+            else if (open && ready.MayNeedApproval && quiet > 6) { s = "Claude may be waiting for your approval"; action = attention = true; }
             else if (open) s = p != null ? p.Text : "Working…";
             status.Text = s ?? "";
             status.Foreground = (Brush)Res(attention ? "Text" : "Muted");
@@ -673,17 +667,18 @@ namespace LilClaude
         async void Send()
         {
             string text = Composer.Text.Trim();
-            if (text.Length == 0 || sending || chatTitle == null) return;
-            sending = true; Composer.IsReadOnly = true;
+            if (text.Length == 0 || sending) return;
+            if (chatTitle == null) { Notice("Not sent. No chat is open here yet.", 8); return; }
+            sending = true; Composer.IsReadOnly = true; ShowStatus();
             SendResult r = SendResult.LostFocus;
-            try { r = await Sender.Send(text, chatTitle, MaybeWaiting, Frame.Handle); }
+            try { r = await Sender.Send(text, chatTitle, () => ready != null && ready.Asking, Frame.Handle); }
             finally { sending = false; Composer.IsReadOnly = false; }
             switch (r)
             {
                 case SendResult.Sent: Composer.Clear(); notice = null; Composer.Focus(); ShowStatus(); break;
                 case SendResult.NoApp: Notice("Not sent. The Claude app isn't open.", 10); break;
                 case SendResult.OtherChat: Notice("Not sent. Claude is showing a different chat; open this one there first.", 12); break;
-                case SendResult.Waiting: Notice("Not sent. Claude may be waiting for your approval; answer that first.", 12); break;
+                case SendResult.Asking: Notice("Not sent. Claude is asking you a question; answer that first.", 12); break;
                 case SendResult.Draft: Notice("Not sent. Claude's message box already has a draft in it.", 12); break;
                 case SendResult.NoBox: Notice("Not sent. Click once in Claude's message box, then send again.", 12); break;
                 case SendResult.Mismatch: Notice("Your message is in Claude's box but wasn't sent. Check it and press Enter there.", 15); break;

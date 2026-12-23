@@ -85,7 +85,7 @@ namespace LilClaude
             await Phase("mouse on it, idle", 3000);
             foreach (double rest in new[] { .55, 0 })
             {
-                o.Prefs.RestWindow = rest; o.Prefs.RestText = rest == 0 ? 0 : .9; var gaps = new List<double>(); Stopwatch frame = new Stopwatch(); TimeSpan last = TimeSpan.Zero;
+                o.Prefs.RestWindow = rest; var gaps = new List<double>(); Stopwatch frame = new Stopwatch(); TimeSpan last = TimeSpan.Zero;
                 EventHandler tick = (x, e) => { TimeSpan now = ((RenderingEventArgs)e).RenderingTime; if (now == last) return; last = now; if (frame.IsRunning) gaps.Add(frame.Elapsed.TotalMilliseconds); frame.Restart(); };
                 await Phase(rest == 0 ? "fading to nothing and back" : "fading, with halo", 4000, async delegate { for (int i = 0; i < 8; i++) { over = !over; o.MouseOver = o.MouseOver; await Task.Delay(500); } });
                 // Counting frames slows them down, so it is done separately.

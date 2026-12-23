@@ -48,13 +48,13 @@ Tested on Windows 10. Windows 11 should work the same way but hasn't been tested
 | Keep it above other windows | Click the lock. Orange means on. |
 | Let Claude cover it | Gear icon, **Hide behind Claude**. |
 | Keep it off the taskbar | Gear icon, **Hide from taskbar**. It stays by the clock. |
-| Make it easier to read | Gear icon. Raise **Text size**, or set all three transparency sliders to 100% to stop the fading. |
+| Make it easier to read | Gear icon. Raise **Text size**, or set both transparency sliders to 100% to stop the fading. |
 
 ## If something isn't right
 
 - **You can't find the window.** Click its icon by the clock (it may be behind the small arrow there). At 0% it's invisible until your mouse is on it.
 - **Your chat isn't there.** It shows Code chats stored on this PC, not regular claude.ai chats.
-- **Claude is waiting for you.** Approvals and questions are answered in Claude itself. lilclaude tells you when one may be waiting.
+- **Your message didn't send.** The reason shows just above the message box, and your text stays there. If Claude is asking you a question, answer it in Claude first.
 - **Something else.** [Open an issue](https://github.com/dickmichigan/lilclaude/issues). If there is an `error.log` in `%LOCALAPPDATA%\Programs\lilclaude`, it helps, but read it first because it can include folder names from your PC.
 
 ## Your privacy

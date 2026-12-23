@@ -193,7 +193,7 @@ namespace LilClaude
             SetCursorPos((int)offX, (int)offY); Native.Place(o.Frame.Handle, new Box(s.L + 9000, s.T, s.R + 9000, s.B)); await Task.Delay(300);
             Box area = new Box(s.L - 20, s.T - 460, s.R + 20, s.B + 20); var bare = Grab(area); var mid = bare.GetPixel(bare.Width / 2, bare.Height / 2);
             Check("comparison shot is the plain backdrop", mid.R == 70 && mid.G == 130 && mid.B == 180, mid + "");
-            Native.Place(o.Frame.Handle, s); o.Prefs.RestWindow = 0; o.Prefs.RestText = 0; o.ApplyLook(true);
+            Native.Place(o.Frame.Handle, s); o.Prefs.RestWindow = 0; o.ApplyLook(true);
             Click(Find<Button>(o.Feed).First(x => x.Tag is Media && !((Media)x.Tag).IsVideo)); await Task.Delay(700); Box pop = Native.RectOf(new WindowInteropHelper(o.Pop).Handle);
             int d = Differs(bare, Grab(area)); Check("mouse away: chat and open pop-out are both invisible", o.Pop.IsVisible && d <= 2, d + "");
             Func<double, double, Task> to = async (x, y) => { SetCursorPos((int)x, (int)y); await Task.Delay(500); };
@@ -210,7 +210,7 @@ namespace LilClaude
             }
             else Check("mouse reached the pop-out", false);
             await to(offX, offY); await Task.Delay(300); d = Differs(bare, Grab(area)); Check("moving away fades both to nothing", d <= 2, d + "");
-            o.Prefs.RestWindow = .3; o.Prefs.RestText = .6; o.ApplyLook(true); await Task.Delay(100); Grab(area).Save(Path.Combine(dir, "out", "17-pair-rest.png"));
+            o.Prefs.RestWindow = .3; o.ApplyLook(true); await Task.Delay(100); Grab(area).Save(Path.Combine(dir, "out", "17-pair-rest.png"));
         }
 
         // Faded to zero over a plain backdrop: nothing may show, and only the mouse brings it back.
@@ -222,7 +222,7 @@ namespace LilClaude
             var bare = Grab(s); Native.Place(o.Frame.Handle, s);
             var mid = bare.GetPixel(bare.Width / 2, bare.Height / 2); var far = bare.GetPixel(bare.Width - 5, bare.Height - 5);
             Check("comparison shot is the plain backdrop", mid.R == 70 && mid.G == 130 && mid.B == 180 && far == mid, mid + "");
-            o.Prefs.RestWindow = 0; o.Prefs.RestText = 0; o.ApplyLook(true); await Task.Delay(700);
+            o.Prefs.RestWindow = 0; o.ApplyLook(true); await Task.Delay(700);
             int d = Differs(bare, Grab(s)); Check("at zero nothing is visible on screen", d <= 2, "differs by " + d + " of 255");
             Press(o, Key.A); await Task.Delay(400); d = Differs(bare, Grab(s)); Check("typing doesn't bring it back", d <= 2, d + "");
             SetCursorPos((int)(s.L + s.W * .5), (int)(s.T + s.H * .5)); await Task.Delay(500);
@@ -454,6 +454,32 @@ namespace LilClaude
             return 0;
         }
 
+        // Only a real question may stop a message from being sent, and only a likely approval is mentioned.
+        static void Steps()
+        {
+            string f = Path.GetTempFileName();
+            Func<string, string[], Transcript> after = (mode, lines) =>
+            {
+                File.WriteAllText(f, "{\"type\":\"user\",\"permissionMode\":\"" + mode + "\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"Go\"}}\n" + string.Join("\n", lines) + "\n");
+                Transcript x = new Transcript(f); x.LoadTail(40); return x;
+            };
+            Func<string, string, string> use = (id, name) => "{\"type\":\"assistant\",\"timestamp\":\"2026-01-01T00:00:01Z\",\"message\":{\"role\":\"assistant\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"input\":{}}]}}";
+            Func<string, string, string> began = (id, name) => "{\"type\":\"call-started\",\"toolUseId\":\"" + id + "\",\"name\":\"" + name + "\"}";
+            Func<string, string> result = id => "{\"type\":\"user\",\"timestamp\":\"2026-01-01T00:00:02Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"" + id + "\",\"content\":\"ok\"}]}}";
+
+            Transcript q = after("default", new[] { use("a", "Bash") }); Check("a command that hasn't started may need approval", q.MayNeedApproval && !q.Asking);
+            q = after("default", new[] { use("a", "Bash"), use("b", "Bash"), began("a", "Bash") }); Check("a step queued behind a running one isn't waiting for you", !q.MayNeedApproval && q.PendingTool().ToolId == "a");
+            q = after("default", new[] { use("a", "Bash"), use("b", "Bash"), began("a", "Bash"), result("a") }); Check("its turn comes: now it may need approval", q.MayNeedApproval && q.PendingTool().ToolId == "b");
+            q = after("default", new[] { use("a", "Read") }); Check("reading a file never needs approval", !q.MayNeedApproval && q.TurnOpen);
+            q = after("auto", new[] { use("a", "Bash") }); Check("auto mode: a quiet command isn't taken for an approval", !q.MayNeedApproval && !q.Asking && q.TurnOpen);
+            q = after("auto", new[] { use("a", "AskUserQuestion") }); Check("a question stops sending in any mode", q.Asking);
+            q = after("auto", new[] { use("a", "AskUserQuestion"), result("a") }); Check("answered: sending works again", !q.Asking);
+            File.Delete(f);
+
+            Check("read back: spacing and list marks don't matter, words do", Sender.Same("Fix this:\n\n\u2022 one\n\u2022 two", "Fix this:\n- one\n- two") && !Sender.Same("Fix this: one", "Fix this: one two") && !Sender.Same(null, "x") && !Sender.Same("", "x"));
+            Check("read back: a message without any words still has to match", Sender.Same("?!", "?!") && !Sender.Same("?", "!"));
+        }
+
         static void Logic()
         {
             List<Box> d = new List<Box> { new Box(0, 0, 1000, 800) };
@@ -492,6 +518,7 @@ namespace LilClaude
             s = Placer.Place(new Box(400, 600, 900, 860), new Box(0, 0, 2000, 1500), 1600, 900, 40, 1, PopSide.Right);
             Check("beside the window: top and bottom edges line up", s.Box.L == 900 && Near(s.Box.T, 600) && Near(s.Box.B, 860), s.Box + "");
             Sweep();
+            Steps();
 
             Attention t = new Attention();
             Check("starts faded", !t.Update(0, false));
@@ -519,7 +546,7 @@ namespace LilClaude
             Check("opens docked bottom right", Near(b.R, -7400) && Near(b.B, 1300), b.ToString());
             Check("newest chat loaded with messages", w.Feed.Children.Count > 3, w.Feed.Children.Count + "");
             Check("scrolled to the latest message", w.Scroll.VerticalOffset >= w.Scroll.ScrollableHeight - 2, w.Scroll.VerticalOffset + "/" + w.Scroll.ScrollableHeight);
-            Check("at rest: window and text both see-through", Near2(w.Back.Opacity, .55) && Near2(w.Front.Opacity, .9), w.Back.Opacity + " " + w.Front.Opacity);
+            Check("at rest: window and text both see-through", Near2(w.Back.Opacity, .7) && Near2(w.Front.Opacity, .7), w.Back.Opacity + " " + w.Front.Opacity);
             Shot(w, dir, "1-rest");
 
             Hover(true); cursor = new Native.POINT { X = -7500, Y = 1000 }; await Task.Delay(500);
@@ -541,7 +568,7 @@ namespace LilClaude
             Check("typing with the mouse resting on it: stays solid", Near2(w.Back.Opacity, .97) && Near2(w.Front.Opacity, 1), w.Back.Opacity + "");
             Hover(false); await Task.Delay(800);
             Type(Key.I); await Task.Delay(400);
-            Check("typing with the mouse away: stays see-through", Near2(w.Back.Opacity, .55), w.Back.Opacity + "");
+            Check("typing with the mouse away: stays see-through", Near2(w.Back.Opacity, .7), w.Back.Opacity + "");
 
             Check("locked on top to begin with", w.Topmost && Native.IsTopmost(w.Frame.Handle));
             Click(w.Lock); await Task.Delay(100);
@@ -563,12 +590,14 @@ namespace LilClaude
             Check("full height: no rounding where every corner touches", Same(w.Back.CornerRadius, 0, 0, 0, 0), w.Back.CornerRadius + "");
             Native.Place(w.Frame.Handle, b); await Task.Delay(60);
 
-            double rw = w.Prefs.RestWindow, rt = w.Prefs.RestText;
+            double rw = w.Prefs.RestWindow;
             List<Slider> sl = ((Panel)((Border)w.look.Child).Child).Children.OfType<Slider>().ToList();
-            sl[0].Value = 0; sl[1].Value = 0; await Task.Delay(100);
-            Check("both mouse-away sliders reach zero", w.Prefs.RestWindow == 0 && w.Prefs.RestText == 0 && w.Back.Opacity < .001 && w.Front.Opacity < .001, w.Back.Opacity + " " + w.Front.Opacity);
-            w.Prefs.Save(prefs); Settings z = Settings.Load(prefs); Check("zero is remembered", z.RestWindow == 0 && z.RestText == 0);
-            sl[0].Value = rw; sl[1].Value = rt; await Task.Delay(100);
+            sl[0].Value = .5; await Task.Delay(100); Check("one slider fades the window and the text alike", sl.Count == 3 && Near2(w.Back.Opacity, .5) && Near2(w.Front.Opacity, .5), sl.Count + " " + w.Back.Opacity + " " + w.Front.Opacity);
+            sl[0].Value = 0; await Task.Delay(100);
+            Check("the mouse-away slider reaches zero", w.Prefs.RestWindow == 0 && w.Back.Opacity < .001 && w.Front.Opacity < .001, w.Back.Opacity + " " + w.Front.Opacity);
+            w.Prefs.Save(prefs); Settings z = Settings.Load(prefs); Check("zero is remembered", z.RestWindow == 0);
+            File.WriteAllText(prefs + ".old", "{\"RestWindow\":0.38,\"RestText\":0.32,\"TextSize\":14}"); z = Settings.Load(prefs + ".old"); File.Delete(prefs + ".old"); Check("settings from v1.0 still load", z.RestWindow == .38 && z.TextSize == 14);
+            sl[0].Value = rw; await Task.Delay(100);
 
             // Real move/size messages, driven by a pretend cursor.
             Native.RECT r = Loop(0x216, 0, -300, -40);
@@ -632,13 +661,13 @@ namespace LilClaude
             // The pop-out uses the chat window's fade.
             Func<bool> alike = () => Near2(w.Pop.Back.Opacity, w.Back.Opacity) && Near2(w.Pop.Front.Opacity, w.Front.Opacity);
             var stub = w.MouseOver; w.MouseOver = q => false; await Task.Delay(700);
-            Check("mouse away: pop-out fades like the chat, buttons hidden", !w.Attention.Active && alike() && Near2(w.Pop.Back.Opacity, w.Prefs.RestWindow) && Near2(w.Pop.Front.Opacity, w.Prefs.RestText) && w.Pop.Tools.Opacity < .01 && w.Pop.Actions.Opacity < .01, w.Pop.Back.Opacity + " " + w.Pop.Front.Opacity);
+            Check("mouse away: pop-out fades like the chat, buttons hidden", !w.Attention.Active && alike() && Near2(w.Pop.Back.Opacity, w.Prefs.RestWindow) && Near2(w.Pop.Front.Opacity, w.Prefs.RestWindow) && w.Pop.Tools.Opacity < .01 && w.Pop.Actions.Opacity < .01, w.Pop.Back.Opacity + " " + w.Pop.Front.Opacity);
             BitmapSource faint = w.Pop.Flatten(); Check("a faded pop-out still exports at full strength", Pixel(faint, (int)under.X + 60, (int)under.Y).R > 200 && Pixel(faint, 5, 5).A == 255, Pixel(faint, 5, 5) + "");
             w.MouseOver = q => true; await Task.Delay(400);
             Check("mouse on: pop-out returns with the chat", w.Attention.Active && alike() && Near2(w.Pop.Front.Opacity, 1) && Near2(w.Pop.Tools.Opacity, 1));
             Click((Button)w.Pop.Actions.Children[1]); w.MouseOver = q => false; await Task.Delay(700);
             Check("share menu open: pop-out doesn't fade under it", w.Pop.Menu.IsOpen && Near2(w.Pop.Front.Opacity, 1));
-            w.Pop.Menu.IsOpen = false; await Task.Delay(700); Check("share menu closed: it fades again", Near2(w.Pop.Front.Opacity, w.Prefs.RestText), w.Pop.Front.Opacity + "");
+            w.Pop.Menu.IsOpen = false; await Task.Delay(700); Check("share menu closed: it fades again", Near2(w.Pop.Front.Opacity, w.Prefs.RestWindow), w.Pop.Front.Opacity + "");
             w.MouseOver = stub; await Task.Delay(100);
 
             // Choosing a side in the settings, with a screenshot open.

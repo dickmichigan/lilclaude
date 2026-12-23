@@ -22,7 +22,7 @@ namespace LilClaude
 
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\lilclaude"))
             {
-                k.SetValue("DisplayName", "lilclaude"); k.SetValue("DisplayIcon", exe); k.SetValue("DisplayVersion", "1.0.0"); k.SetValue("Publisher", "dickmichigan");
+                k.SetValue("DisplayName", "lilclaude"); k.SetValue("DisplayIcon", exe); k.SetValue("DisplayVersion", typeof(Setup).Assembly.GetName().Version.ToString(3)); k.SetValue("Publisher", "dickmichigan");
                 k.SetValue("URLInfoAbout", "https://github.com/dickmichigan/lilclaude"); k.SetValue("InstallLocation", folder);
                 k.SetValue("UninstallString", "\"" + Path.Combine(Environment.SystemDirectory, "cmd.exe") + "\" /c \"\"" + Path.Combine(folder, "uninstall.cmd") + "\"\"");
                 k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1); k.SetValue("EstimatedSize", (int)(new FileInfo(exe).Length / 1024));

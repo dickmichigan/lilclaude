@@ -57,7 +57,10 @@ namespace LilClaude
         public bool HasEarlier { get { return start > 0; } }
         // Files are read in the background, so the window only sees finished results.
         bool open; volatile Item pending;
+        string mode, olderMode; readonly HashSet<string> reporting = new HashSet<string> { "Bash", "PowerShell", "Write", "Edit", "NotebookEdit" };
         public bool TurnOpen { get; private set; }
+        public bool Asking { get; private set; }        // a question or a plan is waiting for an answer
+        public bool MayNeedApproval { get; private set; } // only a guess: Claude doesn't record approvals
         public long Position { get { return end; } }
         public DateTime LastWrite { get; private set; }
 
@@ -111,9 +114,18 @@ namespace LilClaude
 
         void Publish()
         {
-            Item last = null;
-            foreach (Item t in tools.Values) if (!t.Done && (last == null || t.Time >= last.Time)) last = t;
-            pending = last; TurnOpen = open;
+            // Steps run in order, so the first unfinished one is what Claude is on. The rest are queued.
+            Item first = null; bool ask = false;
+            foreach (Item t in tools.Values)
+            {
+                if (t.Done) continue;
+                if (first == null || t.At < first.At) first = t;
+                ask |= t.ToolName == "AskUserQuestion" || t.ToolName == "ExitPlanMode";
+            }
+            // Many steps never report that they started, and in auto mode Claude rarely asks.
+            bool asks = mode == "default" || mode == "acceptEdits" || mode == "plan";
+            pending = first; TurnOpen = open; Asking = open && ask;
+            MayNeedApproval = open && asks && first != null && !first.Started && reporting.Contains(first.ToolName);
         }
 
         // Keeps the latest part of what was read; the rest can still be paged in. Never splits a
@@ -150,6 +162,7 @@ namespace LilClaude
                     if (skip <= 0 || skip >= buf.Length) { size *= 2; if (size > 512L * 1024 * 1024) break; continue; }
                 }
                 List<Item> part = Parse(buf, skip, from, newest && all.Count == 0);
+                if (mode == null) mode = olderMode;
                 part.AddRange(all);
                 all = part;
                 loaded += buf.Length - skip;
@@ -230,7 +243,7 @@ namespace LilClaude
 
             if (type == "call-started")
             {
-                string id = Json.Str(o, "toolUseId"); Item t;
+                string id = Json.Str(o, "toolUseId"); Item t; reporting.Add(Json.Str(o, "name"));
                 if (tools.TryGetValue(id, out t)) t.Started = true; else startedIds.Add(id);
                 return;
             }
@@ -258,6 +271,8 @@ namespace LilClaude
             }
             else if (type == "user")
             {
+                string m1 = Json.Str(o, "permissionMode");
+                if (m1.Length > 0) { if (live) mode = m1; else olderMode = m1; }
                 if (Json.Flag(o, "isCompactSummary") || Json.Flag(o, "isVisibleInTranscriptOnly")) return;
                 bool results = Results(content as object[], items, time);
                 if (!results)

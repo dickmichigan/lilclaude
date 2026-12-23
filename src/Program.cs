@@ -8,7 +8,7 @@ using System.Windows.Markup;
 [assembly: AssemblyTitle("lilclaude")]
 [assembly: AssemblyProduct("lilclaude")]
 [assembly: AssemblyDescription("A small see-through window for your Claude Code chat")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LilClaude
